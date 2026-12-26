@@ -1,0 +1,12 @@
+{
+  "name": "aquasense",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test shared/test/core.test.ts backend/test/record.test.ts",
+    "build": "node web/build.mjs"
+  }
+}

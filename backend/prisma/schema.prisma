@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role { ADMIN MANAGER OPERATOR }
+enum Source { DEVICE MANUAL DEMO }
+
+model Organization {
+  id      String   @id @default(uuid())
+  name    String
+  members Member[]
+  pools   Pool[]
+}
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  memberships  Member[]
+}
+model Member {
+  userId         String
+  organizationId String
+  role           Role
+  user           User         @relation(fields: [userId], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  @@id([userId, organizationId])
+}
+model Pool {
+  id             String        @id @default(uuid())
+  organizationId String
+  facility       String
+  name           String
+  volumeM3       Decimal
+  timezone       String
+  archivedAt     DateTime?
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  measurements   Measurement[]
+  alerts         Alert[]
+  @@unique([id, organizationId])
+}
+model Measurement {
+  id             String   @id @default(uuid())
+  organizationId String
+  poolId         String
+  operatorId     String
+  idempotencyKey String
+  sampleId       String
+  param          String
+  kind           String
+  value          Float?
+  status         String
+  source         Source
+  method         String
+  deviceId       String?
+  calibrationId  String?
+  reagentLot     String?
+  takenAt        DateTime
+  createdAt      DateTime @default(now())
+  pool           Pool     @relation(fields: [poolId, organizationId], references: [id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([poolId, takenAt])
+}
+model Alert {
+  id             String    @id @default(uuid())
+  organizationId String
+  poolId         String
+  param          String
+  openedAt       DateTime
+  acknowledgedBy String?
+  acknowledgedAt DateTime?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  pool           Pool      @relation(fields: [poolId, organizationId], references: [id, organizationId])
+}
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String
+  actorId        String
+  action         String
+  entityId       String
+  at             DateTime @default(now())
+}

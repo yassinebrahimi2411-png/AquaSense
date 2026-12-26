@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="sans-serif" font-size="13">
+<rect width="900" height="560" fill="#fff"/>
+<text x="450" y="28" text-anchor="middle" font-weight="bold" fill="#123a5a">AquaSense: CONCEPT illustration (not manufacturing CAD, wiring unverified)</text>
+<text x="130" y="60" text-anchor="middle" font-weight="bold" fill="#123a5a">Front</text>
+<rect x="60" y="100" width="140" height="290" rx="18" fill="#f4f8fb" stroke="#123a5a"/>
+<rect x="60" y="80" width="140" height="34" rx="10" fill="#1677c8" stroke="#123a5a"/>
+<rect x="100" y="130" width="60" height="32" rx="2" fill="#111" stroke="#123a5a"/>
+<text x="130" y="150" text-anchor="middle" font-weight="normal" fill="#7fe3ff">OLED</text>
+<rect x="75" y="210" width="110" height="30" rx="15" fill="#dcecf7" stroke="#123a5a"/>
+<text x="130" y="230" text-anchor="middle" font-weight="normal" fill="#123a5a">ZERO</text>
+<rect x="75" y="255" width="110" height="30" rx="15" fill="#dcecf7" stroke="#123a5a"/>
+<text x="130" y="275" text-anchor="middle" font-weight="normal" fill="#123a5a">MODE</text>
+<rect x="75" y="300" width="110" height="30" rx="15" fill="#dcecf7" stroke="#123a5a"/>
+<text x="130" y="320" text-anchor="middle" font-weight="normal" fill="#123a5a">TEST</text>
+<line x1="60" y1="410" x2="200" y2="410" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<text x="130" y="428" text-anchor="middle" font-weight="normal" fill="#123a5a">70 mm</text>
+<line x1="40" y1="100" x2="40" y2="390" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<text x="34" y="250" text-anchor="end" font-weight="normal" fill="#123a5a">145</text>
+<text x="34" y="266" text-anchor="end" font-weight="normal" fill="#123a5a">mm</text>
+<text x="285" y="60" text-anchor="middle" font-weight="bold" fill="#123a5a">Side</text>
+<rect x="240" y="100" width="90" height="290" rx="14" fill="#f4f8fb" stroke="#123a5a"/>
+<rect x="240" y="80" width="90" height="34" rx="10" fill="#1677c8" stroke="#123a5a"/>
+<line x1="240" y1="410" x2="330" y2="410" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<text x="285" y="428" text-anchor="middle" font-weight="normal" fill="#123a5a">45 mm</text>
+<text x="285" y="370" text-anchor="middle" font-weight="normal" fill="#123a5a">USB-C</text>
+<text x="620" y="60" text-anchor="middle" font-weight="bold" fill="#123a5a">Optical module (top view, light-isolated)</text>
+<rect x="400" y="80" width="450" height="150" rx="12" fill="#1b232b" stroke="#123a5a"/>
+<rect x="425" y="125" width="85" height="60" rx="6" fill="#ffd9d9" stroke="#123a5a"/>
+<text x="467" y="160" text-anchor="middle" font-weight="normal" fill="#123a5a">RGB LED</text>
+<rect x="575" y="110" width="100" height="90" rx="6" fill="#bfe9f7" stroke="#123a5a"/>
+<text x="625" y="150" text-anchor="middle" font-weight="normal" fill="#123a5a">Cuvette</text>
+<text x="625" y="170" text-anchor="middle" font-weight="normal" fill="#123a5a">10 mm path</text>
+<rect x="740" y="125" width="85" height="60" rx="6" fill="#e4dcff" stroke="#123a5a"/>
+<text x="782" y="160" text-anchor="middle" font-weight="normal" fill="#123a5a">AS7341</text>
+<line x1="510" y1="155" x2="575" y2="155" stroke="#ffd34d" stroke-width="2" stroke-dasharray=""/>
+<line x1="675" y1="155" x2="740" y2="155" stroke="#ffd34d" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="625" y="218" text-anchor="middle" font-weight="normal" fill="#fff">LED → sample → sensor, in a straight line</text>
+<text x="620" y="270" text-anchor="middle" font-weight="bold" fill="#123a5a">Electronics (functional connections, no GPIO numbers)</text>
+<rect x="560" y="350" width="130" height="60" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="625" y="385" text-anchor="middle" font-weight="bold" fill="#123a5a">ESP32-C3</text>
+<rect x="400" y="290" width="120" height="40" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="460" y="315" text-anchor="middle" font-weight="normal" fill="#123a5a">AS7341 (I²C)</text>
+<line x1="520" y1="310" x2="560" y2="380" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="400" y="350" width="120" height="40" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="460" y="375" text-anchor="middle" font-weight="normal" fill="#123a5a">SSD1306 (I²C)</text>
+<line x1="520" y1="370" x2="560" y2="380" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="400" y="410" width="120" height="40" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="460" y="435" text-anchor="middle" font-weight="normal" fill="#123a5a">3 buttons</text>
+<line x1="520" y1="430" x2="560" y2="380" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="730" y="290" width="120" height="40" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="790" y="315" text-anchor="middle" font-weight="normal" fill="#123a5a">RGB LED + driver</text>
+<line x1="730" y1="310" x2="690" y2="380" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="730" y="350" width="120" height="40" rx="6" fill="#eef6fb" stroke="#123a5a"/>
+<text x="790" y="375" text-anchor="middle" font-weight="normal" fill="#123a5a">BLE antenna</text>
+<line x1="730" y1="370" x2="690" y2="380" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="400" y="480" width="130" height="40" rx="6" fill="#fff3d6" stroke="#123a5a"/>
+<text x="465" y="505" text-anchor="middle" font-weight="normal" fill="#123a5a">USB-C / TP4056</text>
+<line x1="530" y1="500" x2="565" y2="500" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="565" y="480" width="130" height="40" rx="6" fill="#fff3d6" stroke="#123a5a"/>
+<text x="630" y="505" text-anchor="middle" font-weight="normal" fill="#123a5a">LiPo 1200 mAh</text>
+<line x1="695" y1="500" x2="730" y2="500" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<rect x="730" y="480" width="130" height="40" rx="6" fill="#fff3d6" stroke="#123a5a"/>
+<text x="795" y="505" text-anchor="middle" font-weight="normal" fill="#123a5a">3.3 V regulator</text>
+<line x1="795" y1="480" x2="795" y2="450" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<line x1="795" y1="450" x2="625" y2="450" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<line x1="625" y1="450" x2="625" y2="410" stroke="#123a5a" stroke-width="2" stroke-dasharray=""/>
+<text x="400" y="545" text-anchor="start" font-weight="normal" fill="#123a5a">Verify: battery protection, charging while powered, LED current limits.</text>
+</svg>

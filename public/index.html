@@ -1,0 +1,307 @@
+<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>AquaSense</title>
+<meta name="description" content="Pool water quality tracker.">
+<style>:root{--bg:#dff1fb;--glass:#ffffff55;--edge:#ffffffcc;--ink:#0b2942;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#06101c;--glass:#16304a55;--edge:#9fd4ff44;--ink:#e8f4ff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#06101c;--glass:#16304a55;--edge:#9fd4ff44;--ink:#e8f4ff;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif;transition:background .5s}
+i.blob{position:fixed;z-index:-1;width:60vmax;height:60vmax;border-radius:45%;filter:blur(40px);opacity:.45;background:#18b6e8;top:-20vmax;left:-20vmax;animation:drift 16s ease-in-out infinite alternate}
+i.blob+i.blob{background:#6c5ce7;top:auto;left:auto;bottom:-25vmax;right:-20vmax;animation-duration:21s}i.blob+i.blob+i.blob{background:#10d9a3;width:35vmax;height:35vmax;top:40%;left:50%}
+@keyframes drift{to{transform:translate(18vw,14vh) rotate(200deg)}}
+main{max-width:660px;margin:auto;padding:12px}header,nav,.rounds{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header b{margin-inline-end:auto;font-size:22px}
+section,.card,.glass{position:relative;overflow:hidden;background:linear-gradient(135deg,var(--edge),#fff0 40%),var(--glass);backdrop-filter:blur(16px) saturate(180%);-webkit-backdrop-filter:blur(16px) saturate(180%);border:1px solid var(--edge);box-shadow:inset 0 1px 1px var(--edge),inset 0 -8px 20px #7cc8ff22,0 12px 30px #0332;border-radius:26px;padding:14px;margin:12px 0}
+.chromium .glass{backdrop-filter:url(#lg) blur(5px) saturate(180%)}
+section::after,.card::after{content:"";position:absolute;top:-50%;left:-60%;width:35%;height:200%;background:linear-gradient(90deg,#fff0,#ffffff55,#fff0);transform:rotate(20deg);animation:sheen 7s infinite;pointer-events:none}
+@keyframes sheen{0%,60%{left:-60%}100%{left:160%}}
+.enter section,.enter .card{animation:rise .6s both}@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.96)}}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.card{margin:0;border-width:2px}.card strong{display:block;font-size:32px;direction:ltr}
+.ok{border-color:#19a974;color:inherit}.warn{border-color:#e8a317}.bad{border-color:#e5383b}.rounds span{border:2px solid #6aa8d877;border-radius:99px;padding:4px 10px}.rounds span.ok{border-color:#19a974}.rounds span.bad{border-color:#e5383b}
+.alert{background:#b3161bee;color:#fff;border-radius:18px;padding:12px;margin:8px 0;animation:pulse 2s infinite}.alert.small{padding:6px 12px;font-size:13px;animation:none}@keyframes pulse{50%{box-shadow:0 0 22px #e5383b}}
+label{display:block;margin:8px 0}input,select,button{font:inherit;padding:10px 14px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--ink)}select option{background:var(--bg)}
+label input,label select{display:block;width:100%;box-sizing:border-box}label.row{display:flex;gap:8px}label.row input{width:auto}
+button{cursor:pointer;margin:3px;box-shadow:inset 0 1px 2px var(--edge),0 4px 12px #0332;transition:.25s}button:hover{transform:translateY(-2px) scale(1.03)}button:active{transform:scale(.95)}nav button{flex:1}button.on,#ok,#start{background:linear-gradient(135deg,#1677c8,#12b5d6);color:#fff}
+#stage{text-align:center;cursor:grab}.note{font-size:13px;opacity:.75}.err{color:#e5383b;font-weight:600}.scroll{overflow-x:auto}td{padding:4px 8px;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}</style><i class="blob"></i><i class="blob"></i><i class="blob"></i>
+<svg width="0" height="0" style="position:absolute"><filter id="lg"><feTurbulence baseFrequency=".008" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="45" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<main><section id="ble"><b>AquaSense Bluetooth</b> <span id="blestate">Disconnected</span><br><button id="bconnect">Connect</button><button id="bdis">Disconnect</button><button id="braw">Read sensor</button><p id="raw" class="note"></p></section>
+<div id="top"></div>
+<div id="stage" class="glass"></div>
+<div id="app"></div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script>if(window.chrome)document.documentElement.classList.add('chromium')
+                                                                                 
+                                                                   
+/** 'below'/'above' mean outside the validated analytical range; value is that limit. */
+                                                                                                 
+
+// Strips binary floating-point noise (1.1 - 0.7), not measurement precision.
+const clean = (n        ) => Math.round(n * 1e9) / 1e9;
+
+// [alert below, compliant from, compliant to, alert above]
+const LIMITS                                                  = {
+  ph: [6.8, 7.0, 7.4, 7.6],
+  freeChlorine: [0.4, 0.4, 1.4, 2.0],
+  totalChlorine: [-Infinity, -Infinity, 1.8, 2.4],
+  combinedChlorine: [-Infinity, -Infinity, 0.4, 0.6],
+};
+
+function classify(p       , r         )         {
+  if (r.kind === 'invalid' || !Number.isFinite(r.value)) return 'UNKNOWN';
+  const v = clean(r.value);
+  const [low, from, to, high] = LIMITS[p];
+  if (r.kind === 'below') return v <= low ? 'ALERT' : 'UNKNOWN';
+  if (r.kind === 'above') return v >= high ? 'ALERT' : 'UNKNOWN';
+  if (p !== 'combinedChlorine' && v < 0) return 'UNKNOWN';
+  if (v < low || v > high) return 'ALERT';
+  return v < from || v > to ? 'WARNING' : 'COMPLIANT';
+}
+
+function combined(free         , total         , uncertainty = 0)          {
+  if (free.kind !== 'value' || total.kind !== 'value') return { kind: 'invalid' };
+  const v = clean(total.value - free.value);
+  // A small negative within uncertainty is kept as measured, never zeroed.
+  return Number.isFinite(v) && v >= -uncertainty ? { kind: 'value', value: v } : { kind: 'invalid' };
+}
+
+function overall(s                       ) {
+  const all = [s.ph, s.freeChlorine, s.totalChlorine, s.combinedChlorine];
+  if (all.includes('ALERT')) return 'URGENT';
+  if (all.includes('WARNING')) return 'WATCH';
+  return all.every((x) => x === 'COMPLIANT') ? 'EXCELLENT' : 'INCOMPLETE';
+}
+
+const chlorineDosingAllowed = (ph        ) => ph === 'COMPLIANT';
+
+
+
+/** Every value comes from the manufacturer's documentation. There are no defaults. */
+                                                                                                 
+                                                                               
+                              
+                                                                                                    
+  
+
+function checkStep(s      )           {
+  const { minSeconds, maxSeconds, expiresAt } = s.reagent;
+  const t = (s.readAt - s.addedAt) / 1000;
+  const errors           = [];
+  if (!(minSeconds >= 0 && maxSeconds >= minSeconds)) errors.push('REAGENT_NOT_CONFIGURED');
+  if (!(s.addedAt < expiresAt)) errors.push('REAGENT_EXPIRED');
+  if (!(t >= minSeconds)) errors.push('READ_TOO_EARLY');
+  if (!(t <= maxSeconds)) errors.push('READ_TOO_LATE');
+  if (s.bleachingSuspected) errors.push('DILUTE_AND_RETEST');
+  if (s.reading.kind === 'invalid') errors.push('INVALID_READING');
+  return errors;
+}
+
+function completeSequence(dpd1                  , dpd3      , uncertainty = 0) {
+  if (!dpd1) return { ok: false         , errors: ['DPD1_MISSING'] };
+  const errors = [...checkStep(dpd1), ...checkStep(dpd3)];
+  if (dpd1.sampleId !== dpd3.sampleId) errors.push('SAMPLE_MISMATCH');
+  if (dpd1.poolId !== dpd3.poolId) errors.push('POOL_MISMATCH');
+  if (dpd1.operatorId !== dpd3.operatorId) errors.push('OPERATOR_MISMATCH');
+  if (!(dpd3.addedAt >= dpd1.readAt)) errors.push('DPD3_ADDED_BEFORE_DPD1_READ');
+  const cc = combined(dpd1.reading, dpd3.reading, uncertainty);
+  if (dpd1.reading.kind === 'value' && dpd3.reading.kind === 'value' && cc.kind === 'invalid')
+    errors.push('TOTAL_BELOW_FREE');
+  return errors.length
+    ? { ok: false         , errors }
+    : { ok: true         , free: dpd1.reading, total: dpd3.reading, combined: cc };
+}
+
+
+
+                     
+                                                             
+                                            
+                                                   
+  
+                           
+                                                                              
+                                                       
+  
+
+const acknowledge = (a       , by        , at        )        =>
+  a.acknowledged ? a : { ...a, acknowledged: { by, at } };
+
+/** Only a newer, valid, compliant, non-demo result for the same pool and parameter resolves. */
+function applyMeasurement(a       , m             )        {
+  const resolves = !a.resolved && m.valid && m.source !== 'DEMO' && m.poolId === a.poolId &&
+    m.param === a.param && m.takenAt > a.openedAt && classify(m.param, m.reading) === 'COMPLIANT';
+  return resolves ? { ...a, resolved: { measurementId: m.id, at: m.takenAt } } : a;
+}
+
+const Q=s=>document.querySelector(s);
+let showPool=()=>{};
+(()=>{
+  if(!window.THREE){Q('#stage').textContent='3D view unavailable';return}
+  let r; try{r=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch{Q('#stage').textContent='3D view unavailable';return}
+  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(36,2,.1,100); cam.position.set(0,5,8); cam.lookAt(0,0,0);
+  Q('#stage').append(r.domElement); r.setPixelRatio(Math.min(devicePixelRatio,2));
+  scene.add(new THREE.HemisphereLight(0xffffff,0x1b4f72,1)); const sun=new THREE.DirectionalLight(0xffffff,.6); sun.position.set(3,6,2); scene.add(sun);
+  const mat=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.3,...o});
+  const mesh=(g,m,x=0,y=0,z=0,p)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o};
+  const water=(g,p,color)=>{const w=mesh(g,mat(color,{transparent:true,opacity:.85,roughness:.1,flatShading:true}),0,.25,0,p);w.rotation.x=-Math.PI/2;p.userData.water=w;return w};
+  const pools=[0,1,2].map(i=>{const g=new THREE.Group();scene.add(g);g.userData.extra=[];
+    if(i===0){ water(new THREE.PlaneGeometry(5,2.8,40,24),g,0x17a2e8);
+      for(const [w,d,x,z] of [[5.4,.2,0,-1.5],[5.4,.2,0,1.5],[.2,2.8,-2.6,0],[.2,2.8,2.6,0]])mesh(new THREE.BoxGeometry(w,.7,d),mat(0xf2f7fa),x,0,z,g);
+      for(const z of [-.5,.5])for(let x=-2.2;x<=2.2;x+=.4)mesh(new THREE.SphereGeometry(.07),mat(x%.8?0xe5383b:0xffffff),x,.33,z,g);
+    }else{ const R=i===1?1.9:1.6, col=i===1?0x35d0d8:0x3f8fe0;
+      water(new THREE.RingGeometry(0,R,48,12),g,col);
+      const rim=mesh(new THREE.TorusGeometry(R,i===1?.28:.22,16,48),mat(i===1?0xffb13d:0x9c6b48),0,.3,0,g);rim.rotation.x=Math.PI/2;
+      if(i===1){const duck=new THREE.Group();g.add(duck);mesh(new THREE.SphereGeometry(.35,20,20),mat(0xffd60a),0,0,0,duck);mesh(new THREE.SphereGeometry(.22,20,20),mat(0xffd60a),.25,.35,0,duck);mesh(new THREE.ConeGeometry(.09,.22,12),mat(0xff7b00),.52,.33,0,duck).rotation.z=-Math.PI/2;g.userData.duck=duck}
+      else for(let k=0;k<45;k++)g.userData.extra.push(mesh(new THREE.SphereGeometry(.05+Math.random()*.06,8,8),mat(0xffffff,{transparent:true,opacity:.7}),(Math.random()-.5)*2,.3,(Math.random()-.5)*2,g));
+    }
+    return g});
+  let cur, born=0; showPool=i=>{pools.forEach((p,j)=>p.visible=i===j);cur=pools[i];born=performance.now()}; showPool(0);
+  const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const size=()=>{const w=Q('#stage').clientWidth;r.setSize(w,w*.55);cam.aspect=1/.55;cam.updateProjectionMatrix()}; addEventListener('resize',size); size();
+  let drag=0,x0=null; const el=r.domElement; el.style.touchAction='pan-y';
+  el.onpointerdown=e=>x0=e.clientX; el.onpointerup=el.onpointerleave=()=>x0=null; el.onpointermove=e=>{if(x0!==null){drag+=(e.clientX-x0)*.01;x0=e.clientX}};
+  r.setAnimationLoop(ms=>{const s=still?0:ms/1000, k=still?1:Math.min(1,(ms-born)/600);
+    cur.scale.setScalar(.6+.4*k*(2-k)); cur.rotation.y=Math.sin(s*.3)*.5+drag;
+    const pos=cur.userData.water.geometry.attributes.position;
+    for(let i=0;i<pos.count;i++)pos.setZ(i,Math.sin(pos.getX(i)*3+s*2)*.05+Math.cos(pos.getY(i)*4+s*1.6)*.04); pos.needsUpdate=true;
+    if(cur.userData.duck){const d=cur.userData.duck;d.position.set(Math.cos(s*.6),.45+Math.sin(s*3)*.05,Math.sin(s*.6));d.rotation.y=-s*.6-Math.PI/2}
+    cur.userData.extra.forEach((b,i)=>{b.position.y=.25+((s*.5+i*.13)%1)*.8});
+    r.render(scene,cam)});
+})();
+
+const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const T={
+en:'Nothing is stored: export CSV before closing this page.|Main pool|Kids pool|Indoor pool / Spa|New measurement|Operator|Method|Reagent lot|Expiry|Min. seconds|Max. seconds|Enter timings from your reagent leaflet.|Reagent added: start timer|Reading|Exact value|Below range|Above range|Colour flashed or faded|Save reading|Cancel test|Alerts|Acknowledge|History|Export CSV|Reset data|Correct pH first. Do not dose chlorine.|Retest to confirm. Follow product instructions and pool procedures.|No data|Excellent|Monitor|Urgent action|Incomplete|seconds elapsed|Free chlorine|Total chlorine|Combined chlorine|Acknowledged|Tap again to confirm',
+fr:'Rien n’est enregistré : exportez le CSV avant de fermer.|Piscine principale|Pataugeoire|Bassin couvert / Spa|Nouvelle mesure|Opérateur|Méthode|Lot réactif|Péremption|Secondes min.|Secondes max.|Saisissez les délais de la notice du réactif.|Réactif ajouté : démarrer|Lecture|Valeur exacte|Sous la plage|Au-dessus de la plage|Couleur fugace ou décolorée|Enregistrer|Annuler le test|Alertes|Acquitter|Historique|Exporter CSV|Effacer les données|Corrigez d’abord le pH. Ne dosez pas de chlore.|Refaites une mesure. Suivez la notice et les procédures du bassin.|Aucune donnée|Excellente|À surveiller|Intervention urgente|Incomplet|secondes écoulées|Chlore libre|Chlore total|Chlore combiné|Acquittée|Touchez encore pour confirmer',
+ar:'لا يُحفظ أي شيء: صدّر CSV قبل إغلاق الصفحة.|المسبح الرئيسي|مسبح الأطفال|المسبح المغطى / السبا|قياس جديد|المشغّل|الطريقة|دفعة الكاشف|انتهاء الصلاحية|أدنى ثوانٍ|أقصى ثوانٍ|أدخل المدة من نشرة الكاشف.|أضيف الكاشف: ابدأ المؤقت|القراءة|قيمة دقيقة|أقل من المدى|أعلى من المدى|ظهر اللون ثم اختفى|حفظ القراءة|إلغاء الاختبار|التنبيهات|إقرار|السجل|تصدير CSV|مسح البيانات|صحّح pH أولاً. لا تضف الكلور.|أعد القياس للتأكد. اتبع تعليمات المنتج وإجراءات المسبح.|لا توجد بيانات|ممتاز|للمراقبة|تدخل عاجل|غير مكتمل|ثانية مضت|الكلور الحر|الكلور الكلي|الكلور المتحد|تم الإقرار|المس مجدداً للتأكيد'};
+const fresh=()=>({lang:"en",pool:0,op:"",rows:[],alerts:[],cfg:{},pending:{}});
+let S=fresh();
+let method='ph', errors=[], downloads=null;
+const save=()=>{};
+const t=i=>T[S.lang].split('|')[i];
+const name=p=>({ph:'pH',freeChlorine:t(33),totalChlorine:t(34),combinedChlorine:t(35)})[p];
+const show=r=>!r||r.kind==='invalid'?'—':(r.kind==='below'?'< ':r.kind==='above'?'> ':'')+Number(r.value.toFixed(2));
+const last=p=>S.rows.findLast(r=>r.pool===S.pool&&r.param===p);
+const color=s=>({COMPLIANT:'ok',WARNING:'warn',ALERT:'bad'})[s]||'';
+
+function render(){
+  document.documentElement.lang=S.lang; document.documentElement.dir=S.lang==='ar'?'rtl':'ltr';
+  const st=Object.fromEntries(['ph','freeChlorine','totalChlorine','combinedChlorine'].map(p=>[p,last(p)?.status||'UNKNOWN']));
+  const score={EXCELLENT:28,WATCH:29,URGENT:30,INCOMPLETE:31}[overall(st)];
+  const pend=S.pending[S.pool], step=pend?.run?'run':pend?'dpd3':method;
+  const m=pend?(pend.run?.method||'dpd3'):method, c=S.cfg[m]||{};
+  const field=(id,label,type,val)=>`<label>${label}<input id="${id}" type="${type}" step="any" value="${esc(val)}"></label>`;
+  $('#top').innerHTML=`
+  <header><b>AquaSense</b><button id="theme">◐</button>
+  <select id="lang">${['en','fr','ar'].map(l=>`<option ${l===S.lang?'selected':''}>${l}</option>`).join('')}</select></header>
+  <nav>${[1,2,3].map((n,i)=>`<button data-pool="${i}" class="${i===S.pool?'on':''}">${t(n)}</button>`).join('')}</nav>
+`;
+  $('#app').innerHTML=`
+  <p class="note">${t(0)}</p>
+  <div class="rounds">${[8,14,20].map(h=>{const now=new Date(),done=S.rows.some(r=>{const d=new Date(r.at);return r.pool===S.pool&&d.toDateString()===now.toDateString()&&d.getHours()>=h-2&&d.getHours()<h+4});return `<span class="${done?'ok':now.getHours()>h?'bad':''}">${String(h).padStart(2,'0')}:00 ${done?'✓':now.getHours()>h?'!':'…'}</span>`}).join('')}</div>
+  ${S.alerts.filter(a=>a.poolId===S.pool&&!a.resolved).map(a=>`<div class="alert ${a.acknowledged?'small':''}"><b>${name(a.param)}: ${show(last(a.param)?.reading)}</b>
+   <div>${t(a.param!=='ph'&&!chlorineDosingAllowed(st.ph)?25:26)}</div>${a.acknowledged?t(36):`<button data-ack="${a.id}">${t(21)}</button>`}</div>`).join('')}
+  <h2>${t(score)}</h2>
+  <div class="grid">${['ph','freeChlorine','totalChlorine','combinedChlorine'].map(p=>`<div class="card ${color(st[p])}">${name(p)}<strong>${show(last(p)?.reading)}</strong><small>${p==='ph'?'':'mg/L '}${st[p]==='UNKNOWN'?t(27):st[p]}</small></div>`).join('')}</div>
+  <section><h3>${t(4)}</h3>
+  ${field('op',t(5),'text',S.op)}
+  ${pend?`<p><b>${m.toUpperCase()}</b></p>`:`<label>${t(6)}<select id="method"><option value="ph" ${m==='ph'?'selected':''}>pH (Phenol Red)</option><option value="dpd1" ${m==='dpd1'?'selected':''}>DPD1 → DPD3</option></select></label>`}
+  ${step!=='run'?`<p class="note">${t(11)}</p>${field('lot',t(7),'text',c.lot)}${field('exp',t(8),'date',c.exp)}${field('min',t(9),'number',c.min)}${field('max',t(10),'number',c.max)}<button id="start">${t(12)} (${m.toUpperCase()})</button>`
+  :`<p id="clock"></p><label>${t(13)}<select id="kind"><option value="value">${t(14)}</option><option value="below">${t(15)}</option><option value="above">${t(16)}</option></select></label>${field('val',t(13),'number','')}<label class="row"><input id="bleach" type="checkbox">${t(17)}</label><button id="ok">${t(18)}</button>`}
+  ${pend?`<button id="cancel">${t(19)}</button>`:''}
+  <p class="err">${errors.join(' · ')}</p></section>
+  <section><h3>${t(22)}</h3><div class="scroll"><table>${S.rows.filter(r=>r.pool===S.pool).reverse().map(r=>`<tr><td>${new Date(r.at).toLocaleString(S.lang)}</td><td>${name(r.param)}</td><td dir="ltr">${show(r.reading)}</td><td>${r.status}</td><td>${esc(r.op)}</td></tr>`).join('')}</table></div>
+  <button id="csv">${t(23)}</button><button id="reset">${t(24)}</button></section>`;
+}
+function add(param,reading,at,extra){
+  const row={id:crypto.randomUUID(),pool:S.pool,param,reading,at,status:classify(param,reading),...extra};
+  S.rows.push(row);
+  const meas={id:row.id,poolId:S.pool,param,reading,takenAt:at,valid:true,source:'MANUAL'};
+  S.alerts=S.alerts.map(a=>applyMeasurement(a,meas));
+  if(row.status==='ALERT'&&!S.alerts.some(a=>a.poolId===S.pool&&a.param===param&&!a.resolved))
+    S.alerts.push({id:crypto.randomUUID(),poolId:S.pool,param,openedAt:at});
+}
+function submit(){
+  const p=S.pending[S.pool], run=p.run, now=Date.now(), raw=$('#val').value, n=Number(raw);
+  const reading=raw!==''&&n>=0?{kind:$('#kind').value,value:n}:{kind:'invalid'};
+  const step={sampleId:p.sample,poolId:S.pool,operatorId:S.op.trim(),reading,reagent:run.reagent,addedAt:run.addedAt,readAt:now,bleachingSuspected:$('#bleach').checked};
+  const extra={op:step.operatorId,sample:p.sample,lot:run.reagent.lot,method:run.method};
+  if(run.method==='dpd3'){
+    const r=completeSequence(p.dpd1,step); if(!r.ok){errors=r.errors;return}
+    add('freeChlorine',r.free,p.dpd1.readAt,{...extra,op:p.dpd1.operatorId,lot:p.dpd1.reagent.lot,method:'dpd1'});
+    add('totalChlorine',r.total,now,extra); add('combinedChlorine',r.combined,now,extra);
+  }else{
+    errors=checkStep(step); if(errors.length)return;
+    if(run.method==='dpd1'){p.dpd1=step;delete p.run;return}
+    add('ph',reading,now,extra);
+  }
+  delete S.pending[S.pool];
+}
+document.addEventListener('change',e=>{
+  const {id,value}=e.target;
+  if(id==='pool')S.pool=+value; else if(id==='lang')S.lang=value; else if(id==='method')method=value; else if(id==='op'){S.op=value;save();return} else return;
+  errors=[];save();render();
+});
+let armed=false;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return; errors=[];
+  if(b.id==='reset'){if(!armed){armed=true;b.textContent=t(37);return}S={...fresh(),lang:S.lang}}
+  armed=false;
+  if(b.dataset.ack)S.alerts=S.alerts.map(a=>a.id===b.dataset.ack?acknowledge(a,S.op||'?',Date.now()):a);
+  if(b.dataset.pool){S.pool=+b.dataset.pool;showPool(S.pool);enter()}
+  if(b.id==='theme'){const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;d.dataset.theme=dark?'light':'dark'}
+  if(b.closest('#ble'))return;
+  if(b.id==='cancel')delete S.pending[S.pool];
+  if(b.id==='start'){
+    const p=S.pending[S.pool]||{sample:crypto.randomUUID()}, m=p.dpd1?'dpd3':method;
+    const c={lot:$('#lot').value.trim(),exp:$('#exp').value,min:$('#min').value,max:$('#max').value};
+    if(!S.op.trim()||Object.values(c).includes(''))errors=['REQUIRED: '+[5,7,8,9,10].map(t).join(', ')];
+    else{const reagent={lot:c.lot,expiresAt:Date.parse(c.exp+'T23:59:59'),minSeconds:+c.min,maxSeconds:+c.max};
+      if(Date.now()>=reagent.expiresAt)errors=['REAGENT_EXPIRED'];
+      else{S.cfg[m]=c;p.run={method:m,reagent,addedAt:Date.now()};S.pending[S.pool]=p}}
+  }
+  if(b.id==='ok')submit();
+  if(b.id==='csv'){
+    const q=x=>`"${String(x??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')}"`;
+    const rows=[['id','pool','time','parameter','range','value','status','operator','method','lot','sample','source'],
+      ...S.rows.filter(r=>r.pool===S.pool).map(r=>[r.id,t(r.pool+1),new Date(r.at).toISOString(),r.param,r.reading.kind,S.lang==='en'?r.reading.value:String(r.reading.value??'').replace('.',','),r.status,r.op,r.method,r.lot,r.sample,'MANUAL_TEST'])];
+    exportFile(`registre_hotel_${new Date().toISOString().slice(0,10)}.csv`,'\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n'));
+    return;
+  }
+  const keep=errors.length&&(b.id==='ok'||b.id==='start'); save(); if(!keep)render(); else $('.err').textContent=errors.join(' · ');
+});
+setInterval(()=>{const r=S.pending[S.pool]?.run,c=$('#clock');if(r&&c)c.textContent=Math.floor((Date.now()-r.addedAt)/1000)+' '+t(32)+` (${r.reagent.minSeconds}–${r.reagent.maxSeconds})`},500);
+render();
+async function exportFile(filename,data){
+  if(typeof window.claude?.use==='function'){const d=await window.claude.use('downloads');if(d)return d.save({filename,data}).catch(()=>{})}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download=filename;a.click();
+}
+function enter(){const a=$('#app');a.classList.remove('enter');void a.offsetWidth;a.classList.add('enter')}
+enter();
+
+const SVC='7a1e0001-5c3b-4f0e-9a51-a9a5e5a50001', CMD=SVC.replace('0001-','0002-'), RES=SVC.replace('0001-','0003-');
+let dev, cmd, seq=0, buf='', waiting={};
+const say=x=>$('#blestate').textContent=x;
+async function connect(){
+  if(!navigator.bluetooth)return say('Web Bluetooth is not available in this browser. Use Chrome or Edge.');
+  try{
+    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    say('Connecting…');
+    dev.ongattserverdisconnected=()=>{cmd=null;say('Disconnected')};
+    const svc=await (await dev.gatt.connect()).getPrimaryService(SVC);
+    const res=await svc.getCharacteristic(RES); buf='';
+    res.addEventListener('characteristicvaluechanged',e=>{
+      buf+=new TextDecoder().decode(e.target.value);
+      let i; while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);try{const m=JSON.parse(line);waiting[m.id]?.(m)}catch{}}
+    });
+    await res.startNotifications(); cmd=await svc.getCharacteristic(CMD);
+    await send('PING'); say('Connected: '+dev.name);
+  }catch(e){dev?.gatt.disconnect();say('Bluetooth: '+e.message)}
+}
+async function send(name){
+  if(!cmd)throw new Error('Not connected');
+  const id=++seq, reply=new Promise((ok,no)=>{const timer=setTimeout(()=>no(new Error('Timeout')),5000);waiting[id]=m=>{clearTimeout(timer);m.ok?ok(m):no(new Error(m.error))}});
+  await cmd.writeValueWithResponse(new TextEncoder().encode(id+':'+name));
+  return reply;
+}
+$('#bconnect').onclick=connect;
+$('#bdis').onclick=()=>dev?.gatt.disconnect();
+$('#braw').onclick=async()=>{try{const m=await send('READ_RAW');$('#raw').textContent='Raw channels (not a concentration): '+m.raw.join(', ')}catch(e){$('#raw').textContent=e.message}};
+</script>
